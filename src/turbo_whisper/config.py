@@ -64,6 +64,11 @@ class Config:
     # same key still works as a toggle: tap to start, tap again to stop.
     push_to_talk: bool = True
     ptt_tap_ms: int = 350
+    # Tope de la grabacion enganchada por toque corto. Sin el, un resbalon deja
+    # el micro y la sesion de streaming abiertos horas: exactamente la sesion
+    # eterna que reventaba el servidor (ver parakeet-server/PLAN-mel-buffer-oN2.md).
+    # 0 lo desactiva.
+    ptt_latch_max_s: int = 1800
 
     # Audio settings
     sample_rate: int = 16000

@@ -1081,6 +1081,11 @@ class TurboWhisper:
         # Push-to-talk state (véase _on_hotkey_press/_on_hotkey_release).
         self._ptt_press_ts = 0.0
         self._ptt_latched = False
+        # Tope de la grabación enganchada: un toque corto la deja abierta sin
+        # límite, y un resbalón puede dejar una sesión de streaming viva horas.
+        self._ptt_latch_timer = QTimer()
+        self._ptt_latch_timer.setSingleShot(True)
+        self._ptt_latch_timer.timeout.connect(self._on_ptt_latch_timeout)
 
         # Hotkey - use appropriate backend for platform. En push-to-talk hace
         # falta el evento de soltar, así que pasamos también on_release.
@@ -1268,8 +1273,23 @@ class TurboWhisper:
         if held_ms < self.config.ptt_tap_ms:
             self._ptt_latched = True
             self.window.set_recording_hint(recording=True, latched=True)
+            if self.config.ptt_latch_max_s > 0:
+                self._ptt_latch_timer.start(self.config.ptt_latch_max_s * 1000)
             return
 
+        self._stop_recording()
+
+    def _on_ptt_latch_timeout(self) -> None:
+        """Corta la grabación enganchada al llegar al tope.
+
+        Un toque corto engancha el micro y lo deja abierto hasta el siguiente
+        toque. Si el usuario no vuelve (resbalón, se marchó), la sesión de
+        streaming seguiría viva indefinidamente: es la sesión eterna que clavaba
+        el servidor. Paramos como si hubiera tocado otra vez, así que el texto
+        dictado hasta aquí se conserva."""
+        if not self.is_recording or not self._ptt_latched:
+            return
+        print(f"PTT latch: tope de {self.config.ptt_latch_max_s}s alcanzado; paro la grabación")
         self._stop_recording()
 
     def _toggle_recording(self) -> None:
@@ -1463,6 +1483,7 @@ class TurboWhisper:
 
         self.is_recording = False
         self._ptt_latched = False
+        self._ptt_latch_timer.stop()
         self.toggle_action.setText("Start Recording")
         self._update_icons(recording=False)
 
@@ -1497,6 +1518,7 @@ class TurboWhisper:
 
         self.is_recording = False
         self._ptt_latched = False
+        self._ptt_latch_timer.stop()
         self.toggle_action.setText("Start Recording")
         self._update_icons(recording=False)
 

@@ -12,7 +12,7 @@
 #    el push-to-talk (Ctrl derecho) lo gestiona la app leyendo /dev/input.
 #  - lanzador + servicio systemd de usuario (arranque automático).
 #
-# NO instala la transcripción: eso vive en https://github.com/rubdttcom/parakeet-server
+# NO instala la transcripción: eso vive en https://github.com/enruben/parakeet-server
 set -euo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -134,7 +134,7 @@ echo "    Servicio habilitado (arranca al iniciar sesión)."
 
 echo
 echo "==> ¡Hecho! Para usarlo:"
-echo "    1. Arranca el motor:  git clone https://github.com/rubdttcom/parakeet-server"
+echo "    1. Arranca el motor:  git clone https://github.com/enruben/parakeet-server"
 echo "                          cd parakeet-server && ./download-model.sh && ./container.sh up"
 if [[ "$RELOGIN" == "1" ]]; then
     echo "    2. Cierra sesión y vuelve a entrar (grupo 'input' para el auto-tecleo)."

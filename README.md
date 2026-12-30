@@ -6,6 +6,13 @@
   </picture>
 </p>
 
+> ## 🆕 Novedades de este fork
+>
+> - **Dic 2026 — Dictado en vivo más preciso con TinyASR.** Nuevo motor en el servidor: escribe al momento y corrige solo si se equivoca. En español comete menos de la mitad de errores que Nemotron (4,7 % frente a 10,7 %), con la misma rapidez. Se elige motor cambiando `stream_url` ([cómo](#dictado-en-vivo-streaming-y-cambio-de-motor)). Ajustes nuevos: correcciones en vivo y vocabulario propio.
+> - **Sep 2026 —** Tope a la grabación que se queda enganchada por un toque corto.
+> - **Ago 2026 — Push-to-talk por defecto:** mantén pulsado `Ctrl` derecho, dicta y suelta. El streaming se reconecta solo si se corta la conexión.
+> - **Jun 2026 — Dictado en streaming** (el texto aparece mientras hablas), selector de modo en ajustes, motor local [parakeet-server](https://github.com/enruben/parakeet-server), tecleo en layout español en Wayland e instalación de un solo script.
+
 Turbo Whisper is a **free, open source** voice dictation and transcription app for Linux, macOS, and Windows. A SuperWhisper alternative with a beautiful GUI for real-time speech to text (STT). Supports **99 languages** via OpenAI Whisper. Perfect for accessibility, RSI, and hands-free typing.
 
 **Voice dictation** | **Speech to text (STT)** | **Voice typing** | **Transcription** | **Open source** | **Multilingual** | **Hands-free**

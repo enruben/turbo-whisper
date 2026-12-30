@@ -453,6 +453,17 @@ class RecordingWindow(QWidget):
         settings_layout.addWidget(stream_label)
         settings_layout.addWidget(self.stream_url_input)
 
+        # Opciones del motor TinyASR del servidor (Nemotron las ignora).
+        self.stream_partials_check = QCheckBox("Live corrections (TinyASR: type early, fix with backspace)")
+        self.stream_partials_check.setChecked(getattr(self.config, "stream_partials", True))
+        self.stream_partials_check.setStyleSheet(self.ptt_check.styleSheet())
+        settings_layout.addWidget(self.stream_partials_check)
+        context_label = QLabel("Vocabulary hint (TinyASR, e.g. names, acronyms)")
+        self.stream_context_input = QLineEdit(getattr(self.config, "stream_context", ""))
+        self.stream_context_input.setPlaceholderText("Kubernetes, Grafana, ...")
+        settings_layout.addWidget(context_label)
+        settings_layout.addWidget(self.stream_context_input)
+
         # Gain slider with dynamic level display in groove
         # 0-200% range, with 100% (1.0x) in the middle
         gain_row = QHBoxLayout()
@@ -814,6 +825,8 @@ class RecordingWindow(QWidget):
         # dictado ya usa el modo nuevo, sin reiniciar la app).
         self.config.mode = self.mode_combo.currentData()
         self.config.stream_url = self.stream_url_input.text().strip() or self.config.stream_url
+        self.config.stream_partials = self.stream_partials_check.isChecked()
+        self.config.stream_context = self.stream_context_input.text().strip()
         # Push-to-talk: el backend de hotkey se recablea al emitir settings_saved.
         self.config.push_to_talk = self.ptt_check.isChecked()
         self.config.save()
@@ -1362,12 +1375,13 @@ class TurboWhisper:
         + reportar fallo). Reutilizada por _start_streaming y la reconexión."""
         from .stream_client import StreamingSession
 
-        def type_fragment(text: str, eou: bool = False) -> None:
+        def type_fragment(text: str, eou: bool = False, backspace: int = 0) -> None:
             # Se ejecuta en el hilo lector de la sesión; es el único que teclea
             # durante el streaming, así que no hay concurrencia con el hilo Qt.
-            if text and self.config.auto_paste:
+            # backspace > 0 solo con el motor TinyASR: corrige un parcial ya tecleado.
+            if (text or backspace) and self.config.auto_paste:
                 try:
-                    self.typer.type_text(text)
+                    self.typer.edit(backspace, text)
                 except Exception as e:
                     print(f"streaming type error: {e}")
 
@@ -1376,11 +1390,17 @@ class TurboWhisper:
             # reconexión transparente (no spamea notificaciones).
             self.signals.stream_failed.emit(str(msg))
 
+        params = dict(getattr(self.config, "stream_options", {}) or {})
+        if not getattr(self.config, "stream_partials", True):
+            params["partials"] = "0"
+        if getattr(self.config, "stream_context", ""):
+            params["context"] = self.config.stream_context
         return StreamingSession(
             self.config.stream_url,
             language=self.config.language,
+            params=params,
             on_text=type_fragment,
-            on_final=lambda t: type_fragment(t, True),
+            on_final=lambda t, bs=0: type_fragment(t, True, bs),
             on_error=on_error,
         )
 

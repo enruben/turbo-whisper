@@ -206,6 +206,43 @@ class Typer:
         else:
             return self._type_linux(text)
 
+    def backspace(self, n: int) -> bool:
+        """Borra n caracteres antes del cursor (corrección del streaming con parciales).
+
+        Un carácter compuesto (á, ñ, ¿) es uno solo en el campo de texto: un
+        retroceso por carácter de Python. Sin evdev/pyautogui no se puede borrar
+        (el portapapeles no sirve): devuelve False."""
+        if n <= 0:
+            return True
+        if self.system == "Linux" and self._evdev_available and self._uinput:
+            import time
+
+            ec = self._ecodes
+            self._clear_modifiers()
+            for _ in range(n):
+                self._uinput.write(ec.EV_KEY, ec.KEY_BACKSPACE, 1)
+                self._uinput.syn()
+                self._uinput.write(ec.EV_KEY, ec.KEY_BACKSPACE, 0)
+                self._uinput.syn()
+                time.sleep(self._typing_delay)
+            return True
+        if self.system != "Linux" or not os.environ.get("WAYLAND_DISPLAY"):
+            try:
+                import pyautogui
+
+                pyautogui.press("backspace", presses=n, interval=0.01)
+                return True
+            except Exception as e:
+                print(f"backspace fallback failed: {e}")
+        return False
+
+    def edit(self, backspace: int, text: str) -> bool:
+        """Corrección en vivo: borra `backspace` caracteres y teclea `text`."""
+        ok = self.backspace(backspace)
+        if text:
+            ok = self.type_text(text) and ok
+        return ok
+
     def _type_pyautogui(self, text: str) -> bool:
         """Type text using PyAutoGUI (Windows/macOS)."""
         try:

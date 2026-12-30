@@ -1,15 +1,17 @@
 """Cliente de transcripción en streaming (WebSocket).
 
 Abre una conexión con el endpoint WS del servidor (parakeet-server,
-/v1/audio/stream), envía audio PCM en vivo y entrega el texto CONFIRMADO
-conforme llega. Como el servidor cache-aware solo emite texto ya comprometido
-(no hipótesis volátiles), el texto se puede teclear según llega sin tener que
-corregir/borrar nada.
+/v1/audio/stream), envía audio PCM en vivo y entrega el texto conforme llega.
+
+Con el motor Nemotron el servidor solo emite texto ya comprometido: se teclea
+según llega. Con el motor TinyASR emite antes las palabras estables y, si una
+cambia después, el mensaje trae "backspace": borrar esos caracteres antes de
+teclear "text". on_text recibe ese número como tercer argumento.
 
 Uso:
     sess = StreamingSession(stream_url, language="es",
-                            on_text=lambda t, eou: ...,   # fragmento confirmado
-                            on_final=lambda t: ...,       # cola final tras EOS
+                            on_text=lambda t, eou, bs: ...,  # borrar bs, teclear t
+                            on_final=lambda t, bs: ...,      # cola final tras EOS
                             on_error=lambda msg: ...)
     sess.start()
     sess.feed_int16(pcm_bytes)   # por cada chunk del micro (int16 mono 16k)
@@ -18,6 +20,7 @@ Uso:
 """
 import json
 import threading
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import numpy as np
 import websocket  # websocket-client (sync)
@@ -25,18 +28,22 @@ import websocket  # websocket-client (sync)
 
 class StreamingSession:
     def __init__(self, url: str, language: str = "es",
-                 on_text=None, on_final=None, on_error=None):
-        # idioma como query (?lang=es) si no viene ya en la URL
-        if "lang=" not in url:
-            url = url + ("&" if "?" in url else "?") + f"lang={language}"
-        self.url = url
+                 on_text=None, on_final=None, on_error=None, params: dict | None = None):
+        # Query: lang (si no viene ya en la URL) + params; lo que ya trae la URL manda.
+        parts = urlsplit(url)
+        query = dict(parse_qsl(parts.query))
+        query.setdefault("lang", language)
+        for k, v in (params or {}).items():
+            if v not in (None, ""):
+                query.setdefault(k, str(v))
+        self.url = urlunsplit(parts._replace(query=urlencode(query)))
         self.on_text = on_text
         self.on_final = on_final
         self.on_error = on_error
         self._ws = None
         self._reader = None
         self._final = threading.Event()
-        self._full = []
+        self._buf = ""  # texto en pantalla de esta sesión (aplica los backspace)
         self._failed = False  # se marca al primer fallo de envío (pipe roto)
 
     def start(self) -> None:
@@ -57,18 +64,18 @@ class StreamingSession:
             except (ValueError, TypeError):
                 continue
             kind = m.get("type")
+            if kind in ("chunk", "final"):
+                text = m.get("text", "")
+                bs = min(int(m.get("backspace", 0) or 0), len(self._buf))
+                if bs:
+                    self._buf = self._buf[:-bs]
+                self._buf += text
             if kind == "chunk":
-                text = m.get("text", "")
-                if text:
-                    self._full.append(text)
-                    if self.on_text:
-                        self.on_text(text, bool(m.get("eou")))
+                if (text or bs) and self.on_text:
+                    self.on_text(text, bool(m.get("eou")), bs)
             elif kind == "final":
-                text = m.get("text", "")
-                if text:
-                    self._full.append(text)
                 if self.on_final:
-                    self.on_final(text)
+                    self.on_final(text, bs)
                 self._final.set()
                 break
             elif kind == "error":
@@ -110,4 +117,4 @@ class StreamingSession:
         return self.full_text()
 
     def full_text(self) -> str:
-        return "".join(self._full).strip()
+        return self._buf.strip()

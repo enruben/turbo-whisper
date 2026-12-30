@@ -53,6 +53,16 @@ class Config:
     mode: str = "batch"
     # Endpoint WebSocket para el modo streaming (servidor parakeet-server).
     stream_url: str = "ws://localhost:8000/v1/audio/stream"
+    # Opciones del motor TinyASR del servidor (Nemotron las ignora):
+    #   stream_partials: teclear antes las palabras estables y corregir con
+    #     retroceso si cambian. False = solo texto confirmado (~4 s más tarde).
+    #   stream_context: vocabulario propio (nombres, siglas) para sesgar el
+    #     reconocimiento, texto libre, p.ej. "Kubernetes, Grafana".
+    #   stream_options: parámetros extra de la URL, p.ej. {"hold": "0.5",
+    #     "max_back": "6"} (ver README de parakeet-server).
+    stream_partials: bool = True
+    stream_context: str = ""
+    stream_options: dict[str, str] = field(default_factory=dict)
 
     # Hotkey settings (using pynput key names)
     # Default: F8 on Windows (Alt+Space conflicts with window menu)

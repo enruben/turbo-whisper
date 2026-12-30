@@ -26,6 +26,7 @@ Turbo Whisper is a **free, open source** voice dictation and transcription app f
 
 - **Motor local Parakeet** en lugar de Whisper en la nube: transcribe en CPU en **~0,2 s** (≈8× más rápido que faster-whisper small), sin GPU. Vive en un servidor aparte: **[rubdttcom/parakeet-server](https://github.com/rubdttcom/parakeet-server)**.
 - **Tecleo correcto en layout español**: acentos (tecla muerta), `ñ`, `¿` `¡`, con velocidad variable para que los caracteres compuestos no se atropellen (evita que "café" salga "caef").
+- **Dictado en vivo (streaming)** con dos motores a elegir: Nemotron (iGPU) o TinyASR (CPU, más preciso, corrige con retroceso). Ver [abajo](#dictado-en-vivo-streaming-y-cambio-de-motor).
 - **Atajo global fiable en Wayland**: endpoint HTTP `/toggle` + atajo nativo de GNOME (ni `pynput` ni el portal funcionan bien en Wayland).
 
 ### Instalación (Fedora / GNOME Wayland)
@@ -45,6 +46,44 @@ cd turbo-whisper && ./bootstrap.sh
 ```
 
 La primera vez, cierra sesión y vuelve a entrar (para entrar en el grupo `input`, necesario para el auto-tecleo). Después: **mantén pulsado el `Ctrl` derecho, dicta y suéltalo** (push-to-talk). Un toque corto deja la grabación enganchada; otro toque la para. `Ctrl+Shift+Space` sigue valiendo como atajo de reserva.
+
+### Dictado en vivo (streaming) y cambio de motor
+
+Con `"mode": "streaming"` el cliente envía el audio por WebSocket mientras hablas y
+teclea el texto según llega. parakeet-server tiene dos motores de streaming, y se
+elige **en el servidor** (`PARAKEET_STREAM_ENGINE`, ver
+[su README](https://github.com/rubdttcom/parakeet-server#cambiar-de-motor-de-streaming)):
+
+| Motor | Dónde corre | Cómo teclea | FLEURS es (WER) |
+|---|---|---|---:|
+| `parakeet` (Nemotron, por defecto) | iGPU | solo texto confirmado, nunca corrige | 10,7 % |
+| `tinyasr` | CPU | palabras estables al momento; si cambian, las corrige con retroceso | 4,7 % |
+
+Los dos tienen la misma latencia media (~0,6 s desde que dices la palabra).
+TinyASR corrige unas 4 veces por minuto. Si el editor autocompleta o cierra signos
+por su cuenta, una corrección puede borrar de más: desactívalas con `stream_partials`.
+
+Para cambiar de motor basta con apuntar `stream_url` al servidor que lo sirve
+(se puede tener uno en cada puerto) y reiniciar el cliente
+(`systemctl --user restart turbo-whisper.service`):
+
+```json
+{
+  "mode": "streaming",
+  "stream_url": "ws://localhost:8001/v1/audio/stream",
+  "stream_partials": true,
+  "stream_context": "Kubernetes, Grafana",
+  "stream_options": {"hold": "0.3", "max_back": "8"}
+}
+```
+
+| Clave | Por defecto | Efecto (solo motor `tinyasr`; Nemotron las ignora) |
+|---|---|---|
+| `stream_partials` | `true` | `false`: solo texto confirmado, sin retrocesos (~4 s más tarde). |
+| `stream_context` | `""` | Vocabulario propio (nombres, siglas) para sesgar el reconocimiento. |
+| `stream_options` | `{}` | Parámetros extra de la URL: `hold`, `punct_fix`, `max_back`. |
+
+Las dos primeras están también en la ventana de ajustes.
 
 > El resto de este README es la documentación del proyecto base ([knowall-ai/turbo-whisper](https://github.com/knowall-ai/turbo-whisper)), del que esto es un fork.
 
